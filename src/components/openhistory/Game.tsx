@@ -4,7 +4,6 @@ import { stillPrompt } from "@/lib/openhistory/prompt";
 import { generateStill } from "@/lib/openhistory/still";
 import {
   actionsFor,
-  CAMPS,
   campById,
   clearSave,
   freshState,
@@ -12,9 +11,11 @@ import {
   outcomeCopy,
   resolve,
   saveState,
+  scenarioOf,
   type Weather,
   type WorldState,
 } from "@/lib/openhistory/engine";
+import { SCENARIOS } from "@/lib/openhistory/scenarios";
 
 function Meter({
   label,
@@ -76,9 +77,11 @@ const STILLS: Record<string, string> = {
 };
 
 function stillSrc(state: WorldState) {
+  const scenario = scenarioOf(state);
   if (state.outcome === "through") return STILLS.river;
   if (state.weather === "storm") return STILLS.storm;
-  return STILLS[state.scenes[0]?.still ?? "bridger"] ?? STILLS.bridger;
+  const key = state.scenes[0]?.still ?? state.locationId;
+  return STILLS[key] ?? scenario.cover;
 }
 
 function WeatherVeil({ weather }: { weather: Weather }) {
@@ -100,19 +103,20 @@ function WeatherVeil({ weather }: { weather: Weather }) {
   return null;
 }
 
-function Trail({ locationId }: { locationId: string }) {
-  const here = CAMPS.findIndex((c) => c.id === locationId);
+function Trail({ state }: { state: WorldState }) {
+  const camps = scenarioOf(state).camps;
+  const here = camps.findIndex((c) => c.id === state.locationId);
   return (
     <div className="relative">
-      <svg viewBox="0 0 100 86" className="h-36 w-full sm:h-44" role="img" aria-label="Trail from Fort Bridger to Green River">
+      <svg viewBox="0 0 100 86" className="h-36 w-full sm:h-44" role="img" aria-label="The road">
         <path
-          d="M8 62 C 18 50, 22 42, 28 38 S 40 30, 50 28 S 64 36, 72 42 S 84 58, 92 64"
+          d={camps.map((c, i) => `${i === 0 ? "M" : "L"}${c.x} ${c.y}`).join(" ")}
           fill="none"
           stroke="currentColor"
           className="text-border"
           strokeWidth="1.2"
         />
-        {CAMPS.map((camp, i) => {
+        {camps.map((camp, i) => {
           const done = i <= here;
           const current = i === here;
           return (
@@ -130,8 +134,8 @@ function Trail({ locationId }: { locationId: string }) {
           );
         })}
       </svg>
-      <ol className="grid grid-cols-5 gap-1">
-        {CAMPS.map((camp, i) => (
+      <ol className="grid gap-1" style={{ gridTemplateColumns: `repeat(${camps.length}, minmax(0, 1fr))` }}>
+        {camps.map((camp, i) => (
           <li
             key={camp.id}
             className={`text-center text-xs leading-tight ${
@@ -149,6 +153,7 @@ function Trail({ locationId }: { locationId: string }) {
 const SESSION_CAP = 8;
 
 export function Game() {
+  const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
   const [state, setState] = useState<WorldState>(freshState);
   const [started, setStarted] = useState(false);
   const [canContinue, setCanContinue] = useState(false);
@@ -191,7 +196,7 @@ export function Game() {
   }
 
   function begin(saved: boolean) {
-    const next = saved ? loadState() ?? freshState() : freshState();
+    const next = saved ? loadState() ?? freshState(scenarioId) : freshState(scenarioId);
     if (!saved) clearSave();
     setGenerated(null);
     setAiNote(null);
@@ -210,7 +215,7 @@ export function Game() {
 
   function restart() {
     clearSave();
-    setState(freshState());
+    setState(freshState(state.scenarioId));
     setStarted(false);
     setCanContinue(false);
     setGenerated(null);
@@ -219,47 +224,50 @@ export function Game() {
   }
 
   if (!started) {
+    const picked = SCENARIOS.find((s) => s.id === scenarioId) ?? SCENARIOS[0];
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-5 py-10">
         <p className="text-xs tracking-[0.18em] text-muted uppercase">OpenHistory</p>
         <h1 className="mt-2 font-display text-4xl leading-tight font-medium text-fg sm:text-5xl">
-          South Pass, 1846
+          {picked.title}
         </h1>
-        <img
-          src="/scenes/bridger.jpg"
-          alt="Covered wagons at Fort Bridger in the morning light"
-          className="mt-5 aspect-video w-full rounded-xl object-cover"
-        />
-        <p className="mt-4 text-base text-fg">
-          Twelve days of season. The stores will not cover a careful crossing. Hunt, trade for a
-          guide, or force a march and risk a wagon. The words never choose the next beat.
-        </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => begin(false)}
-            className="min-h-11 rounded-lg bg-primary px-5 text-surface"
-          >
-            Begin the crossing
+        <p className="mt-1 text-sm text-muted">{picked.when}</p>
+        <img src={picked.cover} alt="" className="mt-5 aspect-video w-full rounded-xl object-cover" />
+        <p className="mt-4 text-base text-fg">{picked.blurb}</p>
+        <div className="mt-5 grid gap-2">
+          {SCENARIOS.map((scenario) => (
+            <button
+              key={scenario.id}
+              type="button"
+              onClick={() => setScenarioId(scenario.id)}
+              className={`rounded-lg border px-3 py-2 text-left ${
+                scenario.id === picked.id ? "border-primary bg-primary/10" : "border-border bg-surface"
+              }`}
+            >
+              <span className="block text-sm font-medium">{scenario.title}</span>
+              <span className="block text-xs text-muted">{scenario.when}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <button type="button" onClick={() => begin(false)} className="min-h-11 rounded-lg bg-primary px-5 text-surface">
+            Begin
           </button>
           {canContinue && (
-            <button
-              type="button"
-              onClick={() => begin(true)}
-              className="min-h-11 rounded-lg border border-border bg-surface px-5 text-fg"
-            >
+            <button type="button" onClick={() => begin(true)} className="min-h-11 rounded-lg border border-border bg-surface px-5 text-fg">
               Continue
             </button>
           )}
         </div>
-        <p className="mt-8 text-sm text-muted">Five camps. A clock. Illegal moves stay dark.</p>
+        <p className="mt-8 text-sm text-muted">Same rules. Different country, different clock, different words.</p>
       </main>
     );
   }
 
-  const here = campById(state.locationId);
+  const scenario = scenarioOf(state);
+  const here = campById(state.locationId, scenario.id);
   const scene = state.scenes[0];
-  const ending = outcomeCopy(state.outcome);
+  const ending = outcomeCopy(state);
   const actions = actionsFor(state);
   const still = generated ?? (state.event ? STILLS[state.event.still] ?? stillSrc(state) : stillSrc(state));
 
@@ -278,7 +286,7 @@ export function Game() {
       <WeatherVeil weather={state.weather} />
       <div className="relative mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-4 p-4">
         <header className="pt-2 text-white drop-shadow-[0_2px_12px_rgba(0,0,0,.65)]">
-          <p className="text-xs tracking-[0.22em] uppercase">OpenHistory · 1846 · Day {state.day}</p>
+          <p className="text-xs tracking-[0.22em] uppercase">OpenHistory · {scenario.when} · Day {state.day}</p>
           <h1 className="font-display text-5xl leading-none font-medium sm:text-6xl">{here.name}</h1>
           <p className="mt-1 max-w-xl text-sm text-white/85">{here.note}</p>
         </header>
@@ -287,17 +295,17 @@ export function Game() {
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <span>Day {state.day}</span>
             <span className={state.seasonLeft <= 4 ? "text-primary" : ""}>
-              {state.seasonLeft} days of season
+              {state.seasonLeft} {scenario.clock}
             </span>
             <Sky weather={state.weather} />
             {state.guided && <span>Guide with you</span>}
             {state.warned && <span>Trail warned</span>}
           </div>
-          <Trail locationId={state.locationId} />
+          <Trail state={state} />
           <div className="mt-4 flex flex-col gap-4 sm:flex-row">
-            <Meter label="Food" value={state.food} icon={<Wheat className="size-3.5" aria-hidden />} />
-            <Meter label="Strength" value={state.strength} icon={<Users className="size-3.5" aria-hidden />} />
-            <Meter label="Trust" value={state.trust} icon={<Handshake className="size-3.5" aria-hidden />} />
+            <Meter label={scenario.words.food} value={state.food} icon={<Wheat className="size-3.5" aria-hidden />} />
+            <Meter label={scenario.words.strength} value={state.strength} icon={<Users className="size-3.5" aria-hidden />} />
+            <Meter label={scenario.words.trust} value={state.trust} icon={<Handshake className="size-3.5" aria-hidden />} />
           </div>
         </section>
 

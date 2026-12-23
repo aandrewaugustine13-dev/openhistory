@@ -14,12 +14,14 @@ The app listens on port 8080. Painting a still needs `XAI_API_KEY` in the enviro
 
 ## API
 
-The rules are a public HTTP API. Point a client, a class tool, or the GitHub repo website at `/api`.
+The rules are a public HTTP API. The country is a scenario pack. Point a client, a class tool, or the GitHub repo website at `/api`.
+
+Built-in packs: `south-pass` (1846), `bering` (the land bridge), `long-march` (1934–35). Same engine. Different places, clock, and words.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/api` | The map of the API. |
-| GET | `/api/crossing` | A new crossing and the moves that are legal. |
+| GET | `/api` | The map of the API, including the packs. |
+| GET | `/api/crossing?scenario=bering` | A new crossing. `scenario` is optional. |
 | POST | `/api/crossing` | Take one action. Body is `{ "state", "actionId" }`. Send the `state` you got back. |
 
 `actionId` is one of `press`, `force`, `hunt`, `gift`, `guide`, `wait`, or an event choice the last response offered. Weather and trail events use the server's dice, so the same action can come back different.
