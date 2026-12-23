@@ -79,9 +79,10 @@ const STILLS: Record<string, string> = {
 
 function stillSrc(state: WorldState) {
   const scenario = scenarioOf(state);
+  const key = state.scenes[0]?.still ?? state.locationId;
+  if (key.startsWith("/")) return key;
   if (state.outcome === "through") return STILLS.river;
   if (state.weather === "storm") return STILLS.storm;
-  const key = state.scenes[0]?.still ?? state.locationId;
   return STILLS[key] ?? scenario.cover;
 }
 
@@ -199,7 +200,8 @@ export function Game() {
   }
 
   function begin(saved: boolean) {
-    const picked = journey ?? searchCatalog("")[0];
+    const picked = journey ?? searchCatalog(query, teksId)[0];
+    if (!picked) return;
     const scenario = scenarioFromJourney(picked);
     registerScenario(scenario);
     const next = saved ? loadState() ?? freshState(scenario.id) : freshState(scenario.id);
@@ -233,9 +235,15 @@ export function Game() {
     const results = searchCatalog(query, teksId).slice(0, 8);
     const picked = journey ?? results[0];
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-5 py-10">
+      <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-5 py-10">
         <p className="text-xs tracking-[0.18em] text-muted uppercase">OpenHistory</p>
         <h1 className="mt-2 font-display text-4xl leading-tight font-medium text-fg">Find a journey</h1>
+        {picked && (
+          <figure className="mt-4">
+            <img src={picked.cover} alt={picked.title} className="aspect-video w-full rounded-xl object-cover" />
+            <figcaption className="mt-3 text-sm text-fg">{picked.constraint}</figcaption>
+          </figure>
+        )}
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -254,16 +262,18 @@ export function Game() {
         <ul className="mt-4 flex flex-col gap-2">
           {results.map((item) => (
             <li key={item.id}>
-              <button type="button" onClick={() => setJourney(item)} className={`w-full rounded-lg border px-3 py-2 text-left ${picked?.id === item.id ? "border-primary bg-primary/10" : "border-border bg-surface"}`}>
-                <span className="block text-sm font-medium">{item.title}</span>
-                <span className="block text-xs text-muted">{item.when} · {item.region}</span>
-                <span className="mt-1 block text-xs text-muted">{item.teks.join(" · ")}</span>
+              <button type="button" onClick={() => setJourney(item)} className={`flex w-full items-center gap-3 rounded-lg border px-2 py-2 text-left ${picked?.id === item.id ? "border-primary bg-primary/10" : "border-border bg-surface"}`}>
+                <img src={item.cover} alt="" className="aspect-video w-24 shrink-0 rounded-md object-cover" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{item.title}</span>
+                  <span className="block text-xs text-muted">{item.when} · {item.region}</span>
+                  <span className="mt-1 block text-xs text-muted">{item.teks.join(" · ")}</span>
+                </span>
               </button>
             </li>
           ))}
           {results.length === 0 && <li className="text-sm text-muted">Nothing under that. Try a place, a year, or a TEKS code.</li>}
         </ul>
-        {picked && <p className="mt-4 text-sm text-fg">{picked.constraint}</p>}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <button type="button" onClick={() => begin(false)} disabled={!picked} className="min-h-11 rounded-lg bg-primary px-5 text-surface disabled:opacity-50">Play this</button>
           {canContinue && (

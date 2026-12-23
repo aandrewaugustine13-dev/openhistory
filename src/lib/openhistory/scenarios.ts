@@ -329,9 +329,13 @@ export function scenarioById(id: string): Scenario {
   return registered.get(id) ?? SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[0];
 }
 
+function withCover(scenario: Scenario, cover: string): Scenario {
+  return { ...scenario, cover, opening: { ...scenario.opening, still: cover } };
+}
+
 export function scenarioFromJourney(journey: Journey): Scenario {
   const known = SCENARIOS.find((s) => s.id === journey.scenarioId);
-  if (known) return known;
+  if (known) return withCover(known, journey.cover);
   const places = journey.places.slice(0, 5);
   while (places.length < 5) places.push({ name: "The next camp", note: "More country" });
   const camps: Camp[] = places.map((place, i) => ({
@@ -353,14 +357,14 @@ export function scenarioFromJourney(journey: Journey): Scenario {
     title: journey.places[0]?.name ?? journey.title,
     body: `${journey.constraint} ${journey.words.food}, ${journey.words.strength.toLowerCase()}, and ${journey.words.trust.toLowerCase()} are the scoreboard.`,
     deltas: [],
-    still: "bridger",
+    still: journey.cover,
   };
   return {
     id: journey.id,
     title: journey.title,
     when: journey.when,
     blurb: journey.constraint,
-    cover: "/scenes/flats.jpg",
+    cover: journey.cover,
     look: `${journey.when}, ${journey.region}, a ${journey.words.party} on the move, documentary`,
     clock: journey.clock,
     words: {
