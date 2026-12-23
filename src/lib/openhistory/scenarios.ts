@@ -1,4 +1,5 @@
 import type { Camp, Scene, Stretch } from "./engine";
+import type { Journey } from "./catalog";
 
 export interface Effect {
   food?: number;
@@ -318,6 +319,96 @@ export const SCENARIOS: Scenario[] = [
   },
 ];
 
+const registered = new Map<string, Scenario>();
+
+export function registerScenario(scenario: Scenario) {
+  registered.set(scenario.id, scenario);
+}
+
 export function scenarioById(id: string): Scenario {
-  return SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[0];
+  return registered.get(id) ?? SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[0];
+}
+
+export function scenarioFromJourney(journey: Journey): Scenario {
+  const known = SCENARIOS.find((s) => s.id === journey.scenarioId);
+  if (known) return known;
+  const places = journey.places.slice(0, 5);
+  while (places.length < 5) places.push({ name: "The next camp", note: "More country" });
+  const camps: Camp[] = places.map((place, i) => ({
+    id: `p${i}`,
+    name: place.name,
+    note: place.note,
+    x: 8 + i * 21,
+    y: i % 2 === 0 ? 62 : 30,
+  }));
+  const stretches: Stretch[] = camps.slice(0, -1).map((camp, i) => ({
+    from: camp.id,
+    to: camps[i + 1].id,
+    days: 2,
+    food: 14,
+    strength: 12,
+    label: camps[i + 1].note.toLowerCase(),
+  }));
+  const opening: Scene = {
+    title: journey.places[0]?.name ?? journey.title,
+    body: `${journey.constraint} ${journey.words.food}, ${journey.words.strength.toLowerCase()}, and ${journey.words.trust.toLowerCase()} are the scoreboard.`,
+    deltas: [],
+    still: "bridger",
+  };
+  return {
+    id: journey.id,
+    title: journey.title,
+    when: journey.when,
+    blurb: journey.constraint,
+    cover: "/scenes/flats.jpg",
+    look: `${journey.when}, ${journey.region}, a ${journey.words.party} on the move, documentary`,
+    clock: journey.clock,
+    words: {
+      food: journey.words.food,
+      strength: journey.words.strength,
+      trust: journey.words.trust,
+      hunt: "Forage",
+      huntDetail: "A day. The country may be bare.",
+      gift: "Offer something",
+      guide: "Take someone who knows the country",
+      forceRisk: "someone may not make the next camp",
+      mishap: "The forced march cost more than it saved.",
+      wait: "Wait the weather out",
+      party: journey.words.party,
+    },
+    start: { food: 60, strength: 74, trust: 36, seasonLeft: journey.seasonLeft },
+    camps,
+    stretches,
+    weatherHot: [camps[2].id],
+    events: [
+      {
+        id: "barrier",
+        title: "The way is closed",
+        body: journey.constraint,
+        still: "flats",
+        places: [camps[1].id, camps[2].id],
+        choices: [
+          { id: "barrier-wait", label: "Go around", detail: "A day. The column stays whole.", effect: { days: 1, food: -6, title: "The long way", body: "You go around. The day is gone. Everyone is still moving.", still: "flats" } },
+          { id: "barrier-force", label: "Go through", detail: "Keep the day. It costs.", effect: { strength: -14, title: "Through", body: "You force it. The day is kept. The column is thinner.", still: "storm" } },
+        ],
+      },
+      {
+        id: "locals",
+        title: "People who know the road",
+        body: "They have seen what is ahead. They will trade what they know.",
+        still: "gifts",
+        places: [camps[2].id, camps[3].id],
+        choices: [
+          { id: "locals-trade", label: "Trade for the warning", detail: "Stores now. The next stretch costs less.", effect: { food: -8, warned: true, title: "They tell you", body: "Something changes hands. They tell you where the next stretch fails.", still: "gifts" } },
+          { id: "locals-pass", label: "Keep moving", detail: "No bargain. No warning.", effect: { title: "No bargain", body: "You keep what you have. They keep what they know.", still: "bridger" } },
+        ],
+      },
+    ],
+    opening,
+    outcomes: {
+      through: { title: "Through", body: `${camps[4].name}. The constraint is behind you. The ${journey.words.party} is thinner than it was, and it is still a ${journey.words.party}.` },
+      stranded: { title: "The clock ran out", body: `${journey.constraint} The days you spent waiting were the days the road needed.` },
+      broken: { title: "It stops", body: `${journey.words.food} or ${journey.words.strength.toLowerCase()} hit the bottom. There is no further legal move.` },
+    },
+  };
 }

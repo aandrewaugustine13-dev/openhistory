@@ -1,5 +1,11 @@
 import { actionsFor, campById, freshState, outcomeCopy, resolve, scenarioOf, type WorldState } from "./engine";
-import { SCENARIOS } from "./scenarios";
+import { JOURNEYS } from "./catalog";
+import { registerScenario, scenarioFromJourney } from "./scenarios";
+
+function ensure(id: string) {
+  const journey = JOURNEYS.find((item) => item.id === id);
+  if (journey) registerScenario(scenarioFromJourney(journey));
+}
 
 export function crossingPayload(state: WorldState) {
   const scenario = scenarioOf(state);
@@ -13,6 +19,7 @@ export function crossingPayload(state: WorldState) {
 }
 
 export function startCrossing(scenarioId = "south-pass") {
+  ensure(scenarioId);
   return crossingPayload(freshState(scenarioId));
 }
 
@@ -42,5 +49,3 @@ export function isState(value: unknown): value is WorldState {
   const state = value as Partial<WorldState>;
   return typeof state.locationId === "string" && typeof state.day === "number" && Array.isArray(state.scenes);
 }
-
-export const scenarioList = SCENARIOS.map((s) => ({ id: s.id, title: s.title, when: s.when, blurb: s.blurb }));

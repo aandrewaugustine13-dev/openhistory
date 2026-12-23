@@ -1,21 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { json, preflight, scenarioList } from "@/lib/openhistory/api";
+import { json, preflight } from "@/lib/openhistory/api";
+import { searchCatalog, TEKS } from "@/lib/openhistory/catalog";
 
 export const Route = createFileRoute("/api")({
   server: {
     handlers: {
       OPTIONS: () => preflight(),
-      GET: () =>
-        json({
+      GET: ({ request }) => {
+        const url = new URL(request.url);
+        const q = url.searchParams.get("q") ?? "";
+        const teks = url.searchParams.get("teks") ?? undefined;
+        return json({
           name: "OpenHistory",
-          summary: "A rules-first crossing. The scenario changes the country. The rules do not change.",
-          scenarios: scenarioList,
-          endpoints: [
-            { method: "GET", path: "/api", about: "This document." },
-            { method: "GET", path: "/api/crossing?scenario=south-pass", about: "Start a crossing. scenario is optional." },
-            { method: "POST", path: "/api/crossing", about: "Take one action. Body is { state, actionId }." },
-          ],
-        }),
+          summary: "Search TEKS or a journey. A hit is a skeleton you can play.",
+          teks: TEKS,
+          journeys: searchCatalog(q, teks).map((j) => ({ id: j.id, title: j.title, when: j.when, region: j.region, teks: j.teks, constraint: j.constraint })),
+          play: "GET /api/crossing?scenario=<id>",
+        });
+      },
     },
   },
 });

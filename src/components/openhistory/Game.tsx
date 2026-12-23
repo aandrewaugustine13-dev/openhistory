@@ -15,7 +15,8 @@ import {
   type Weather,
   type WorldState,
 } from "@/lib/openhistory/engine";
-import { SCENARIOS } from "@/lib/openhistory/scenarios";
+import { registerScenario, scenarioFromJourney } from "@/lib/openhistory/scenarios";
+import { searchCatalog, TEKS, teksById, type Journey } from "@/lib/openhistory/catalog";
 
 function Meter({
   label,
@@ -153,7 +154,9 @@ function Trail({ state }: { state: WorldState }) {
 const SESSION_CAP = 8;
 
 export function Game() {
-  const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
+  const [query, setQuery] = useState("");
+  const [teksId, setTeksId] = useState<string | undefined>();
+  const [journey, setJourney] = useState<Journey | null>(null);
   const [state, setState] = useState<WorldState>(freshState);
   const [started, setStarted] = useState(false);
   const [canContinue, setCanContinue] = useState(false);
@@ -196,7 +199,10 @@ export function Game() {
   }
 
   function begin(saved: boolean) {
-    const next = saved ? loadState() ?? freshState(scenarioId) : freshState(scenarioId);
+    const picked = journey ?? searchCatalog("")[0];
+    const scenario = scenarioFromJourney(picked);
+    registerScenario(scenario);
+    const next = saved ? loadState() ?? freshState(scenario.id) : freshState(scenario.id);
     if (!saved) clearSave();
     setGenerated(null);
     setAiNote(null);
@@ -224,42 +230,46 @@ export function Game() {
   }
 
   if (!started) {
-    const picked = SCENARIOS.find((s) => s.id === scenarioId) ?? SCENARIOS[0];
+    const results = searchCatalog(query, teksId).slice(0, 8);
+    const picked = journey ?? results[0];
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-5 py-10">
         <p className="text-xs tracking-[0.18em] text-muted uppercase">OpenHistory</p>
-        <h1 className="mt-2 font-display text-4xl leading-tight font-medium text-fg sm:text-5xl">
-          {picked.title}
-        </h1>
-        <p className="mt-1 text-sm text-muted">{picked.when}</p>
-        <img src={picked.cover} alt="" className="mt-5 aspect-video w-full rounded-xl object-cover" />
-        <p className="mt-4 text-base text-fg">{picked.blurb}</p>
-        <div className="mt-5 grid gap-2">
-          {SCENARIOS.map((scenario) => (
-            <button
-              key={scenario.id}
-              type="button"
-              onClick={() => setScenarioId(scenario.id)}
-              className={`rounded-lg border px-3 py-2 text-left ${
-                scenario.id === picked.id ? "border-primary bg-primary/10" : "border-border bg-surface"
-              }`}
-            >
-              <span className="block text-sm font-medium">{scenario.title}</span>
-              <span className="block text-xs text-muted">{scenario.when}</span>
+        <h1 className="mt-2 font-display text-4xl leading-tight font-medium text-fg">Find a journey</h1>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Bering, WG.7B, famine, Long March"
+          className="mt-4 min-h-11 rounded-lg border border-border bg-surface px-3 text-fg"
+        />
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          <button type="button" onClick={() => setTeksId(undefined)} className={`shrink-0 rounded-full border px-3 py-1 text-xs ${!teksId ? "border-primary text-primary" : "border-border text-muted"}`}>All</button>
+          {TEKS.map((teks) => (
+            <button key={teks.id} type="button" onClick={() => setTeksId(teks.id === teksId ? undefined : teks.id)} className={`shrink-0 rounded-full border px-3 py-1 text-xs ${teks.id === teksId ? "border-primary text-primary" : "border-border text-muted"}`}>
+              {teks.id}
             </button>
           ))}
         </div>
+        {teksId && <p className="mt-2 text-xs text-muted">{teksById(teksId)?.summary}</p>}
+        <ul className="mt-4 flex flex-col gap-2">
+          {results.map((item) => (
+            <li key={item.id}>
+              <button type="button" onClick={() => setJourney(item)} className={`w-full rounded-lg border px-3 py-2 text-left ${picked?.id === item.id ? "border-primary bg-primary/10" : "border-border bg-surface"}`}>
+                <span className="block text-sm font-medium">{item.title}</span>
+                <span className="block text-xs text-muted">{item.when} · {item.region}</span>
+                <span className="mt-1 block text-xs text-muted">{item.teks.join(" · ")}</span>
+              </button>
+            </li>
+          ))}
+          {results.length === 0 && <li className="text-sm text-muted">Nothing under that. Try a place, a year, or a TEKS code.</li>}
+        </ul>
+        {picked && <p className="mt-4 text-sm text-fg">{picked.constraint}</p>}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button type="button" onClick={() => begin(false)} className="min-h-11 rounded-lg bg-primary px-5 text-surface">
-            Begin
-          </button>
+          <button type="button" onClick={() => begin(false)} disabled={!picked} className="min-h-11 rounded-lg bg-primary px-5 text-surface disabled:opacity-50">Play this</button>
           {canContinue && (
-            <button type="button" onClick={() => begin(true)} className="min-h-11 rounded-lg border border-border bg-surface px-5 text-fg">
-              Continue
-            </button>
+            <button type="button" onClick={() => begin(true)} className="min-h-11 rounded-lg border border-border bg-surface px-5 text-fg">Continue</button>
           )}
         </div>
-        <p className="mt-8 text-sm text-muted">Same rules. Different country, different clock, different words.</p>
       </main>
     );
   }
