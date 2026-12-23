@@ -81,6 +81,25 @@ function stillSrc(state: WorldState) {
   return STILLS[state.scenes[0]?.still ?? "bridger"] ?? STILLS.bridger;
 }
 
+function WeatherVeil({ weather }: { weather: Weather }) {
+  if (weather === "storm") {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0 opacity-40"
+        style={{
+          backgroundImage:
+            "repeating-linear-gradient(104deg, transparent 0 10px, rgba(255,255,255,.45) 10px 11px)",
+          animation: "oh-rain .55s linear infinite",
+        }}
+      />
+    );
+  }
+  if (weather === "wind") {
+    return <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-200/10 via-transparent to-amber-100/20" />;
+  }
+  return null;
+}
+
 function Trail({ locationId }: { locationId: string }) {
   const here = CAMPS.findIndex((c) => c.id === locationId);
   return (
@@ -98,6 +117,7 @@ function Trail({ locationId }: { locationId: string }) {
           const current = i === here;
           return (
             <g key={camp.id}>
+              {current && <circle cx={camp.x} cy={camp.y} r="5.4" className="fill-primary/30" />}
               <circle
                 cx={camp.x}
                 cy={camp.y}
@@ -211,9 +231,8 @@ export function Game() {
           className="mt-5 aspect-video w-full rounded-xl object-cover"
         />
         <p className="mt-4 text-base text-fg">
-          A party is west of Fort Bridger. The pass is still open. Food, weather, and whether the
-          Shoshone guides trust you decide which moves exist. The words never choose the next beat.
-          They only report what the rules already changed.
+          Twelve days of season. The stores will not cover a careful crossing. Hunt, trade for a
+          guide, or force a march and risk a wagon. The words never choose the next beat.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <button
@@ -233,7 +252,7 @@ export function Game() {
             </button>
           )}
         </div>
-        <p className="mt-8 text-sm text-muted">Five camps. One scoreboard. Illegal moves stay dark.</p>
+        <p className="mt-8 text-sm text-muted">Five camps. A clock. Illegal moves stay dark.</p>
       </main>
     );
   }
@@ -242,20 +261,29 @@ export function Game() {
   const scene = state.scenes[0];
   const ending = outcomeCopy(state.outcome);
   const actions = actionsFor(state);
-  const still = generated ?? stillSrc(state);
+  const still = generated ?? (state.event ? STILLS[state.event.still] ?? stillSrc(state) : stillSrc(state));
 
   const wash =
     state.weather === "storm" ? "bg-slate-950/55" : state.weather === "wind" ? "bg-stone-900/35" : "bg-stone-950/30";
 
+  const beat = state.event ?? null;
+  const beatTitle = ending?.title ?? beat?.title ?? scene?.title;
+  const beatBody = ending?.body ?? beat?.body ?? scene?.body;
+
   return (
     <main className="relative min-h-dvh">
+      <style>{"@keyframes oh-rain{from{background-position:0 0}to{background-position:18px 48px}}"}</style>
       <img src={still} alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div className={`absolute inset-0 ${wash}`} />
-      <div className="relative mx-auto grid min-h-dvh w-full max-w-6xl gap-4 p-4 lg:grid-cols-[1.1fr_22rem] lg:items-end">
+      <WeatherVeil weather={state.weather} />
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-4 p-4">
+        <header className="pt-2 text-white drop-shadow-[0_2px_12px_rgba(0,0,0,.65)]">
+          <p className="text-xs tracking-[0.22em] uppercase">OpenHistory · 1846 · Day {state.day}</p>
+          <h1 className="font-display text-5xl leading-none font-medium sm:text-6xl">{here.name}</h1>
+          <p className="mt-1 max-w-xl text-sm text-white/85">{here.note}</p>
+        </header>
+        <div className="mt-auto grid gap-4 lg:grid-cols-[1.1fr_22rem] lg:items-end">
         <section className="rounded-xl border border-white/15 bg-surface/85 p-4 backdrop-blur-sm sm:p-5">
-          <p className="text-xs tracking-[0.18em] text-muted uppercase">OpenHistory · 1846</p>
-          <h1 className="font-display text-3xl leading-none font-medium">{here.name}</h1>
-          <p className="mt-1 text-sm text-muted">{here.note}</p>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <span>Day {state.day}</span>
             <span className={state.seasonLeft <= 4 ? "text-primary" : ""}>
@@ -263,6 +291,7 @@ export function Game() {
             </span>
             <Sky weather={state.weather} />
             {state.guided && <span>Guide with you</span>}
+            {state.warned && <span>Trail warned</span>}
           </div>
           <Trail locationId={state.locationId} />
           <div className="mt-4 flex flex-col gap-4 sm:flex-row">
@@ -273,12 +302,12 @@ export function Game() {
         </section>
 
         <section className="flex flex-col gap-3">
-          <article className="rounded-xl border border-white/15 bg-surface/90 p-4 backdrop-blur-sm sm:p-5">
+          <article className={`rounded-xl border p-4 backdrop-blur-sm sm:p-5 ${beat ? "border-primary/50 bg-surface/95" : "border-white/15 bg-surface/90"}`}>
             <p className="flex items-center gap-1.5 text-xs tracking-wide text-muted uppercase">
-              <Tent className="size-3.5" aria-hidden /> What just happened
+              <Tent className="size-3.5" aria-hidden /> {beat ? "A choice on the trail" : "What just happened"}
             </p>
-            <h2 className="mt-1 font-display text-2xl font-medium">{ending?.title ?? scene?.title}</h2>
-            <p className="mt-2 text-sm text-fg">{ending?.body ?? scene?.body}</p>
+            <h2 className="mt-1 font-display text-2xl font-medium">{beatTitle}</h2>
+            <p className="mt-2 text-sm text-fg">{beatBody}</p>
             {scene && scene.deltas.length > 0 && !ending && (
               <ul className="mt-3 flex flex-wrap gap-2">
                 {scene.deltas.map((d) => (
@@ -303,7 +332,11 @@ export function Game() {
                     type="button"
                     disabled={!action.enabled}
                     onClick={() => act(action.id)}
-                    className="min-h-11 w-full rounded-lg border border-white/20 bg-surface/90 px-3 py-2 text-left backdrop-blur-sm enabled:hover:border-fg disabled:opacity-50"
+                    className={`min-h-11 w-full rounded-lg border px-3 py-2 text-left backdrop-blur-sm enabled:hover:border-fg disabled:opacity-50 ${
+                      action.stake === "gamble"
+                        ? "border-primary/50 bg-primary/10"
+                        : "border-white/20 bg-surface/90"
+                    }`}
                   >
                     <span className="block text-sm font-medium">{action.label}</span>
                     <span className="block text-xs text-muted">
@@ -327,6 +360,7 @@ export function Game() {
             Abandon this crossing
           </button>
         </section>
+        </div>
       </div>
     </main>
   );
